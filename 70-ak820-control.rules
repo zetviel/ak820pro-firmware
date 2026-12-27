@@ -1,0 +1,4 @@
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="8009", ENV{AK820_CONTROL}="usb"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="fdfd", ENV{AK820_CONTROL}="rf"
+ENV{AK820_CONTROL}=="usb", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess"
+ENV{AK820_CONTROL}=="rf", ATTRS{bInterfaceNumber}=="03", TAG+="uaccess"

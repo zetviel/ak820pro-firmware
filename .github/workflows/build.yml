@@ -1,0 +1,119 @@
+name: AK820 Control
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK and system Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-dbus python3-pil xvfb xauth dbus-x11
+      - run: /usr/bin/python3 build-all.py --linux-only
+      - name: Check installed archive and simulated keyboard
+        run: |
+          xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -v
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/gtk_check.py
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/startup.py --tray
+          tar -xzf dist/Ak820Control-linux.tar.gz -C "$RUNNER_TEMP"
+          cmp dist/Ak820Control "$RUNNER_TEMP/dist/Ak820Control"
+          "$RUNNER_TEMP/dist/Ak820Control" --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ak820-linux
+          if-no-files-found: error
+          path: |
+            dist/Ak820Control
+            dist/Ak820Control-linux.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-gtk3
+            mingw-w64-ucrt-x86_64-python-gobject
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-hidapi
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-ca-certificates
+      - name: Build and test shared GTK app
+        shell: msys2 {0}
+        run: |
+          export PYTHONUTF8=1
+          /ucrt64/bin/python.exe build-all.py --windows-only
+          /ucrt64/bin/python.exe -m unittest discover -s tests -v
+      - name: Test portable runtime outside MSYS2
+        shell: pwsh
+        run: |
+          tar.exe -xf dist/Ak820Control-windows-x64.zip -C $env:RUNNER_TEMP
+          $env:AK_TEST_APP = "$env:RUNNER_TEMP\Ak820Control.pyz"
+          & "$env:RUNNER_TEMP\runtime\bin\python.exe" -I -X utf8 $env:AK_TEST_APP --help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\runtime\bin\python.exe" -X utf8 tests/gtk_check.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\runtime\bin\python.exe" -I -X utf8 tests/startup.py --tray
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ak820-windows
+          if-no-files-found: error
+          path: dist/Ak820Control-windows-x64.zip
+
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM toolchain and QMK CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libusb-1.0-0 libhidapi-hidraw0
+          python3 -m venv "$RUNNER_TEMP/qmk-env"
+          "$RUNNER_TEMP/qmk-env/bin/pip" install qmk
+          echo "$RUNNER_TEMP/qmk-env/bin" >> "$GITHUB_PATH"
+      - name: Build AK820 Pro from this commit (LCD v1)
+        run: |
+          source "$RUNNER_TEMP/qmk-env/bin/activate"
+          bash firmware/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ak820-firmware
+          if-no-files-found: error
+          path: dist/ak820pro-lcd-v1.bin
+
+  release:
+    needs: [linux, windows, firmware]
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: Publish firmware and desktop packages
+        working-directory: release-files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum Ak820Control Ak820Control-linux.tar.gz Ak820Control-windows-x64.zip ak820pro-lcd-v1.bin > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Ak820Control Ak820Control-linux.tar.gz Ak820Control-windows-x64.zip ak820pro-lcd-v1.bin SHA256SUMS.txt

@@ -1,0 +1,8 @@
+# Авторы и сторонние материалы
+
+* Основа прошивки — [исследование AJAZZ AK820 Pro](https://github.com/fpb/ajazz-ak820-pro) и [QMK-порт Fernando Birra (fpb)](https://github.com/fpb/qmk_firmware/tree/75d2d9b19cc6ca29762a02e975c10118e8c7bdde/keyboards/a_jazz/ak820pro). В этой версии изменены экран, протокол обмена с ПК, обработка настроек и беспроводных пакетов, добавлены Studio, Canvas и панель управления. Исходные уведомления сохранены. См. [GPL-2.0](LICENSE).
+* Версии QMK и подмодулей, включая ChibiOS и [SonixQMK/ChibiOS-Contrib](https://github.com/SonixQMK/ChibiOS-Contrib), зафиксированы ревизией в firmware/build.sh. Патчи драйверов берутся из того же порта. [SonixFlasherC](https://github.com/SonixQMK/SonixFlasherC) распространяется отдельно.
+* Ресурсы Quantum Painter в graphics/res сгенерированы из шрифтов и изображений. Источники указаны в заголовках. Имена Iosevka в коде исторические, входные изображения шрифта помечены inter_clk и inter_ui. См. [Inter](https://github.com/rsms/inter) и [SIL Open Font License](https://github.com/rsms/inter/blob/master/LICENSE.txt).
+* В файле sonixqmk.qgf.c хранится пользовательская загрузочная картинка Arch Linux. Значок Fedora взят из fedora-logos. Названия и знаки принадлежат их владельцам. Проект не связан с AJAZZ, Fedora, Red Hat, Apple или Arch Linux.
+* Для Windows используются пакеты [MSYS2 UCRT64](https://packages.msys2.org/) с Python, GTK, PyGObject, Cairo, Pillow и HIDAPI. В архив включены уведомления пакетов из runtime/share/licenses. Условия каждой библиотеки сохраняются.
+* [Open-Meteo](https://open-meteo.com/) предоставляет погоду и геокодирование по указанному городу.
