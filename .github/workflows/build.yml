@@ -116,4 +116,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum Ak820Control Ak820Control-linux.tar.gz Ak820Control-windows-x64.zip ak820pro-lcd-v1.bin > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Ak820Control Ak820Control-linux.tar.gz Ak820Control-windows-x64.zip ak820pro-lcd-v1.bin SHA256SUMS.txt
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          **AJAZZ AK820 Pro · SN32F299 · GC9107 LCD v1**
+
+          Перед прошивкой сверьте ревизию платы и экрана. Сборка в CI не заменяет проверку на устройстве. Сохраните пресеты и подготовьте совместимый образ восстановления.
+
+          * Windows x64 — распакуйте весь ZIP и запустите Ak820Control.exe.
+          * Linux — распакуйте tar.gz, установите зависимости и запустите sh install-linux.sh.
+          * Прошивка — ak820pro-lcd-v1.bin. SonixFlasherC скачивается отдельно.
+
+          NOTES
+          echo "[Инструкция и исходники этой версии](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA#прошивка)" >> "$RUNNER_TEMP/notes.md"
+          args=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${args[@]}" --notes-file "$RUNNER_TEMP/notes.md" Ak820Control Ak820Control-linux.tar.gz Ak820Control-windows-x64.zip ak820pro-lcd-v1.bin SHA256SUMS.txt

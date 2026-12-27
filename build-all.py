@@ -18,7 +18,8 @@ def linux():
     with tarfile.open(archive, 'w:gz') as tar:
         for source, name in [(APP, 'dist/Ak820Control'), (ROOT/'install-linux.sh', 'install-linux.sh'),
                              (ROOT/'70-ak820-control.rules', '70-ak820-control.rules'),
-                             (ROOT/'README.md', 'README.md'), (ROOT/'NOTICE.md', 'NOTICE.md'), (ROOT/'LICENSE', 'LICENSE')]:
+                             (ROOT/'README.md', 'README.md'), (ROOT/'NOTICE.md', 'NOTICE.md'), (ROOT/'LICENSE', 'LICENSE'),
+                             (ROOT/'LICENSES/Inter-OFL.txt', 'LICENSES/Inter-OFL.txt')]:
             entry = tar.gettarinfo(str(source), arcname=name)
             entry.mode = 0o755 if source == APP or name.endswith('.sh') else 0o644
             with source.open('rb') as f:
@@ -48,7 +49,7 @@ def windows():
     with zipfile.ZipFile(archive.with_suffix('.tmp'), 'w', zipfile.ZIP_DEFLATED, compresslevel=3) as z:
         z.write(launcher, launcher.name)
         z.write(APP, 'Ak820Control.pyz')
-        for name in ('README.md', 'NOTICE.md', 'LICENSE'):
+        for name in ('README.md', 'NOTICE.md', 'LICENSE', 'LICENSES/Inter-OFL.txt'):
             z.write(ROOT/name, name)
         for pattern in patterns:
             for path in prefix.glob(pattern+'/*' if pattern.endswith('/**') else pattern):

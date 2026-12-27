@@ -20,6 +20,8 @@ with tempfile.TemporaryDirectory() as folder:
         shutil.copy(file, app)
     assets = app/'assets'
     assets.mkdir()
+    shutil.copyfile(root/'LICENSES/Inter-OFL.txt',assets/'Inter-OFL.txt')
+    shutil.copyfile(root/'LICENSE',assets/'LICENSE')
     photo = root/'linux'/'assets'/'board.jpg'
     if photo.is_file():
         shutil.copyfile(photo,assets/'board.jpg')

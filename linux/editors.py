@@ -131,7 +131,7 @@ class Macros(Gtk.Box):
         self.slot = Gtk.ComboBoxText()
         self.slot.connect('changed',self.refresh)
         self.meter = Gtk.Label()
-        self.add(row(Gtk.Label(label='Макрос'),self.slot,button('Назначить на фото →',self.bind),self.meter))
+        self.add(row(Gtk.Label(label='Макрос'),self.slot,button('Назначить на клавишу →',self.bind),self.meter))
         self.bound = style(Gtk.Label(xalign=0,ellipsize=3),'connection')
         self.add(self.bound)
         self.text = Gtk.Entry(placeholder_text='Текст в английской раскладке (ASCII)',hexpand=True)
@@ -188,7 +188,7 @@ class Macros(Gtk.Box):
             return
         keys = [LAYERS[j//len(KEYS)]+' · '+KEYS[j%len(KEYS)][2]
                 for j,k in enumerate(self.panel.codes) if k==0x7700+i]
-        self.bound.set_text('Назначено   '+', '.join(keys) if keys else 'Свободный слот · выберите клавишу через «Назначить на фото»')
+        self.bound.set_text('Назначено   '+', '.join(keys) if keys else 'Свободный слот · выберите клавишу через «Назначить на клавишу»')
 
     def set_steps(self,parts,selection=0):
         i = self.slot.get_active()
@@ -256,5 +256,5 @@ class Macros(Gtk.Box):
         p = self.panel
         p.tabs.set_current_page(2)
         p.pending_macro = self.slot.get_active()
-        p.message.set_text('Выберите клавишу на фото, затем нажмите «Назначить»')
+        p.message.set_text('Выберите клавишу на схеме, затем нажмите «Назначить»')
         p.select(p.index)

@@ -163,7 +163,7 @@ class Panel(Gtk.ApplicationWindow):
             self.code.append_text(f'{key:04X}  {name}')
         self.selected = Gtk.Label()
         page.add(row(self.layer,self.selected,self.code,button('Назначить',self.assign)))
-        page.add(Gtk.Label(label='Нажмите на фото, выберите команду или введите HEX-код. Фиолетовым отмечены макросы.',xalign=0))
+        page.add(Gtk.Label(label='Нажмите на клавишу, выберите команду или введите HEX-код. Фиолетовым отмечены макросы.',xalign=0))
         self.index = 0
         self.service = Service(lambda text:GLib.idle_add(self.status.set_text,text))
         self.paint = Paint(self.service.studio)

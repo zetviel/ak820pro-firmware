@@ -12,6 +12,10 @@ sys.argv = [app, '--tray']
 with tempfile.TemporaryDirectory() as folder:
     os.environ['APPDATA' if os.name == 'nt' else 'XDG_CONFIG_HOME'] = folder
     import keyboard
+    if os.name == 'nt':
+        # A running desktop copy must not intercept this simulated launch.
+        import winhost
+        winhost.OPEN_EVENT += '.test.' + str(os.getpid())
     from gi.repository import GLib, Gio
     ready = []
 
@@ -22,9 +26,10 @@ with tempfile.TemporaryDirectory() as folder:
             instance.panel.open_panel()
             ready.append(instance.panel.get_visible())
             instance.quit()
-        return False
+            return False
+        return True
 
-    GLib.timeout_add(700, check)
+    GLib.timeout_add(200, check)
     with patch.object(keyboard, 'devices', return_value={}):
         try:
             runpy.run_path(app,run_name='__main__')

@@ -14,6 +14,7 @@ ROOT = Path(sys.argv[0]).resolve().parent
 EXE = ROOT / 'Ak820Control.exe'
 RUN = r'Software\Microsoft\Windows\CurrentVersion\Run'
 NAME = 'Ak820Control'
+OPEN_EVENT = r'Local\Ak820Control.Gtk.Open'
 
 
 def autostart(enabled=None):
@@ -36,7 +37,7 @@ def single_instance(app, glib):
     api.CreateEventW.restype = wt.HANDLE
     api.SetEvent.argtypes = [wt.HANDLE]
     api.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
-    handle = api.CreateEventW(None, False, False, r'Local\Ak820Control.Gtk.Open')
+    handle = api.CreateEventW(None, False, False, OPEN_EVENT)
     if not handle:
         raise c.WinError(c.get_last_error())
     if c.get_last_error() == 183:
