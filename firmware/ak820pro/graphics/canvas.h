@@ -7,8 +7,8 @@
 #define CANVAS_Q_CAP        4096u
 #define CANVAS_Q_MASK       (CANVAS_Q_CAP - 1u)
 #define CANVAS_TIMEOUT_MS   4000u
-#define CANVAS_SLICE_MAX_PX 256u
-#define CANVAS_SOLID_MAX_PX 512u
+#define CANVAS_SLICE_MAX_PX 128u
+#define CANVAS_SOLID_MAX_PX 256u
 
 enum {
     CANVAS_OP_SOLID = 0x01,
@@ -490,9 +490,10 @@ static uint16_t canvas_process_one(uint16_t budget_px) {
 
 static bool canvas_process_step(void) {
     if (!s_canvas_active || display_paused || !display_powered) return false;
+    uint16_t slice_max = (last_input_activity_elapsed() < 25u) ? 64u : CANVAS_SLICE_MAX_PX;
     uint16_t total = 0;
-    for (uint8_t rects = 0; rects < 8u && total < CANVAS_SLICE_MAX_PX; rects++) {
-        uint16_t done = canvas_process_one((uint16_t)(CANVAS_SLICE_MAX_PX - total));
+    for (uint8_t rects = 0; rects < 4u && total < slice_max; rects++) {
+        uint16_t done = canvas_process_one((uint16_t)(slice_max - total));
         if (done == 0u) break;
         total = (uint16_t)(total + done);
     }

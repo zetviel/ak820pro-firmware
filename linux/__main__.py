@@ -17,7 +17,7 @@ from editors import Board, Macros, LAYERS
 from presets import Presets, validate_extras
 from theme import decorate, style
 from layout import KEYS, CODES, EFFECTS
-from service import Service, CITY, CONFIG, HOME, WINDOWS
+from service import Service, CITY, CONFIG, HOME, WINDOWS, load_limiter
 if WINDOWS:
     import winhost
 
@@ -141,6 +141,30 @@ class Panel(Gtk.ApplicationWindow):
                 grid.attach(city_row,0,6,4,1)
                 grid.attach(row(button('Проверить осадки · 10 с',self.preview_fx),
                     Gtk.Label(label='«Авто» зависит от погоды в городе. Для теста выберите дождь или снег.')),0,7,4,1)
+                lim = load_limiter()
+                self._lim_sync = False
+                sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+                sep.set_margin_top(6)
+                grid.attach(sep,0,8,4,1)
+                self.lim_enable = Gtk.CheckButton(label='USB лимитер канала (защита WASD в играх)')
+                self.lim_enable.set_active(lim['enabled'])
+                self.lim_enable.connect('toggled',self.limiter_changed)
+                presets_box = row(self.lim_enable)
+                for p_name, p_cfg in kb.LIMITER_PRESETS:
+                    presets_box.add(button(p_name, lambda cfg=p_cfg: self.apply_limiter_preset(cfg)))
+                grid.attach(presets_box,0,9,4,1)
+                self.lim_delay = Gtk.SpinButton.new_with_range(0,30,1)
+                self.lim_delay.set_value(lim['delay_ms'])
+                self.lim_delay.connect('value-changed',self.limiter_changed)
+                self.lim_burst = Gtk.SpinButton.new_with_range(1,8,1)
+                self.lim_burst.set_value(lim['burst'])
+                self.lim_burst.connect('value-changed',self.limiter_changed)
+                grid.attach(Gtk.Label(label='Пауза между отправками, мс',xalign=0),0,10,1,1)
+                grid.attach(self.lim_delay,1,10,1,1)
+                grid.attach(Gtk.Label(label='Пакетов за пачку',xalign=0),2,10,1,1)
+                grid.attach(self.lim_burst,3,10,1,1)
+                self.lim_hint = style(Gtk.Label(label=kb.limiter_summary(lim),xalign=0,wrap=True),'hint')
+                grid.attach(self.lim_hint,0,11,4,1)
             else:
                 self.white_button = button('Включить белый свет',self.white)
                 self.save_rgb_button = button('Сохранить RGB',lambda:self.rgb_action(True))
@@ -246,6 +270,30 @@ class Panel(Gtk.ApplicationWindow):
         CITY.write_text(self.city.get_text().strip())
         self.service.refresh.set()
         self.message.set_text('Город сохранён')
+
+    def apply_limiter_preset(self, cfg):
+        lim = kb.normalize_limiter(cfg)
+        self._lim_sync = True
+        try:
+            self.lim_enable.set_active(lim['enabled'])
+            self.lim_delay.set_value(lim['delay_ms'])
+            self.lim_burst.set_value(lim['burst'])
+        finally:
+            self._lim_sync = False
+        self.limiter_changed(None)
+
+    def limiter_changed(self, _widget):
+        if getattr(self, '_lim_sync', False):
+            return
+        cfg = kb.normalize_limiter({
+            'enabled': self.lim_enable.get_active(),
+            'delay_ms': self.lim_delay.get_value_as_int(),
+            'burst': self.lim_burst.get_value_as_int(),
+        })
+        if hasattr(self, 'service') and hasattr(self.service, 'set_limiter'):
+            cfg = self.service.set_limiter(cfg)
+        self.lim_hint.set_text(kb.limiter_summary(cfg))
+        self.message.set_text('USB лимитер обновлён · ' + kb.limiter_summary(cfg))
 
     def rgb_enabled(self,enabled):
         self.rgb_ready = enabled

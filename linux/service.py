@@ -26,6 +26,26 @@ CONFIG = Path(os.environ['APPDATA']) if WINDOWS else Path(os.getenv('XDG_CONFIG_
 HOME = CONFIG/'ak820-control'
 CITY = HOME/'weather_city.txt'
 CACHE = HOME/'weather.json'
+LIMITER_FILE = HOME/'usb_limiter.json'
+
+
+def load_limiter():
+    try:
+        if LIMITER_FILE.exists():
+            return kb.normalize_limiter(json.loads(LIMITER_FILE.read_text(encoding='utf-8')))
+    except (OSError, ValueError, TypeError):
+        pass
+    return kb.normalize_limiter()
+
+
+def save_limiter(cfg):
+    lim = kb.normalize_limiter(cfg)
+    try:
+        HOME.mkdir(parents=True, exist_ok=True)
+        LIMITER_FILE.write_text(json.dumps(lim, indent=2), encoding='utf-8')
+    except OSError:
+        pass
+    return lim
 
 
 def download(url, limit=1024*1024):
@@ -173,8 +193,9 @@ def configure_music(port):
 class Service:
     def __init__(self, status):
         self.status = status
+        self.limiter = load_limiter()
         self.studio = Studio(HOME)
-        self.canvas = CanvasController()
+        self.canvas = CanvasController(self.limiter)
         self.jobs = queue.Queue()
         self.refresh = threading.Event()
         self.usb = threading.Event()
@@ -320,12 +341,18 @@ class Service:
                 delay = 60
             self.refresh.wait(delay)
 
+    def set_limiter(self, cfg):
+        lim = save_limiter(cfg)
+        self.limiter = lim
+        self.canvas.set_limiter(lim)
+        return lim
+
     def submit(self, action, callback):
         self.jobs.put((action,callback))
 
     def run(self):
         ports = {}
-        media = kb.Media()
+        media = kb.Media(self.limiter)
         check = sync = push = monitor = 0
         previous = None if WINDOWS else cpu()
         last_volume = last_weather = None
@@ -351,7 +378,7 @@ class Service:
                             errors.pop(pid,None)
                             sync = push = 0
                             if pid==kb.USB:
-                                media = kb.Media()
+                                media = kb.Media(self.limiter)
                                 last_volume = None
                                 self.studio.disconnect()
                                 self.canvas.disconnect()
@@ -399,7 +426,7 @@ class Service:
                                 self.canvas.force_refresh()
                             else:
                                 ports[pid].ask(7,18,0)
-                        media = kb.Media()
+                        media = kb.Media(self.limiter)
                         result = None
                     elif action in ('sync','refresh'):
                         if not ports:
@@ -408,7 +435,7 @@ class Service:
                             kb.clock(port,pid==kb.RF,datetime.datetime.now())
                         if action=='refresh':
                             self.refresh.set()
-                            media = kb.Media()
+                            media = kb.Media(self.limiter)
                             self.canvas.force_refresh()
                             push = 0
                         result = None
@@ -453,6 +480,7 @@ class Service:
                         self.canvas.renderer.set_cover_image(None,None)
                     canvas_used = self.canvas.tick(port,wx,song,self.covers,self.sys_stats)
                     if not canvas_used:
+                        media.set_limiter(self.limiter)
                         if vol and last_volume!=vol:
                             if last_volume is not None:
                                 port.send(bytes([7,20,2,*vol]))

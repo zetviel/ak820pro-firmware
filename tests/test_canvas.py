@@ -271,6 +271,17 @@ class CanvasTests(unittest.TestCase):
         st_rest = self._send_and_verify(diff, mcu, img_restored)
         self.assertLess(st_rest['bytes'], 4500, f'Volume OSD restore too big: {st_rest}')
 
+    def test_canvas_controller_limiter(self):
+        ctrl = canvas.CanvasController({'enabled': True, 'delay_ms': 8, 'burst': 2})
+        self.assertEqual(ctrl.pkt_burst, 2)
+        self.assertAlmostEqual(ctrl.pkt_gap, 0.008)
+        ctrl.set_limiter({'enabled': False, 'delay_ms': 0, 'burst': 1})
+        self.assertEqual(ctrl.pkt_burst, 8)
+        self.assertEqual(ctrl.pkt_gap, 0.0)
+        ctrl.set_limiter({'enabled': True, 'delay_ms': 6, 'burst': 1})
+        self.assertEqual(ctrl.pkt_burst, 1)
+        self.assertAlmostEqual(ctrl.pkt_gap, 0.006)
+
 
 if __name__ == '__main__':
     unittest.main()

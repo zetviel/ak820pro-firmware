@@ -150,7 +150,7 @@ void media_hid_art_fast(const uint8_t *buf, uint8_t len) {
 
 bool media_is_updating(void) {
     if (s_art_writing || s_has_pend_title || s_has_pend_artist || s_art_ready_commit) {
-        if (timer_elapsed32(s_tx_start_tick) < 600u) return true;
+        if (timer_elapsed32(s_tx_start_tick) < 1000u) return true;
         // Timeout recovery if host stalled mid-transfer
         s_art_writing = false;
     }

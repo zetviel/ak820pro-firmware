@@ -1019,16 +1019,16 @@ class Renderer:
 
 
 class CanvasController:
-    """Drives the 0x7D compressed dirty-rect stream with flow control and zero key lag."""
+    """Drives the 0x7D compressed dirty-rect stream with flow control and configurable USB rate limiting."""
 
-    PKT_BURST = 3          # 3 packets (90 B) per tick -> ~200 ms full 128x96 cover, 0 lag
-    PKT_GAP = 0.0025       # 2.5 ms between micro-bursts (~36 KB/s peak capped by flow control)
+    PKT_BURST = 1          # 1 packet (30 B) per tick -> zero micro-bursts, keeps USB headroom free for gaming
+    PKT_GAP = 0.005        # 5 ms between packets (~83% USB frames free for 1000 Hz keyboard input)
     FRAME_INTERVAL = 0.05  # up to 20 FPS when animating (0 bytes/sec when idle!)
     STATUS_INTERVAL = 0.35
     KEEPALIVE_INTERVAL = 1.5
     ART_HOLD_MAX = 0.35    # wait up to 350ms for new cover to download before redrawing track
 
-    def __init__(self):
+    def __init__(self, limiter=None):
         self.diff = DiffEngine(allow_quant=True)
         self.renderer = Renderer()
         self.supported = None
@@ -1047,6 +1047,27 @@ class CanvasController:
         self.media_revert_s = 60
         self._pending_art_url = None
         self._pending_art_until = 0.0
+        self.pkt_burst = self.PKT_BURST
+        self.pkt_gap = self.PKT_GAP
+        if limiter is not None:
+            self.set_limiter(limiter)
+
+    def set_limiter(self, limiter):
+        enabled = bool(limiter.get('enabled', True)) if isinstance(limiter, dict) else True
+        try:
+            delay_ms = max(0, min(30, int(limiter.get('delay_ms', 5)))) if isinstance(limiter, dict) else 5
+        except (TypeError, ValueError):
+            delay_ms = 5
+        try:
+            burst = max(1, min(8, int(limiter.get('burst', 1)))) if isinstance(limiter, dict) else 1
+        except (TypeError, ValueError):
+            burst = 1
+        if enabled and delay_ms > 0:
+            self.pkt_burst = burst
+            self.pkt_gap = delay_ms / 1000.0
+        else:
+            self.pkt_burst = 8
+            self.pkt_gap = 0.0
 
     def disconnect(self):
         self.supported = None
@@ -1138,8 +1159,8 @@ class CanvasController:
             return False
 
         now = time.monotonic()
-        # Poll MCU status periodically or after 48 packets (~1.4 KB) for flow control
-        if now >= self.next_status or self.sent_since_status >= 48:
+        # Poll MCU status periodically or after 32 packets (~960 B) for flow control
+        if now >= self.next_status or self.sent_since_status >= 32:
             free_bytes = self.poll_status(port)
             self.next_status = now + self.STATUS_INTERVAL
             if free_bytes < 1000:
@@ -1155,14 +1176,14 @@ class CanvasController:
         # Send next micro-burst of queued packets if pacing allows
         if self.q_pos < len(self.queue):
             if now >= self.next_pkt:
-                end = min(len(self.queue), self.q_pos + self.PKT_BURST)
+                end = min(len(self.queue), self.q_pos + self.pkt_burst)
                 while self.q_pos < end:
                     port.send(self.queue[self.q_pos])
                     self.q_pos += 1
                     self.sent_since_status += 1
                 self.active = True
                 self.last_send = now
-                self.next_pkt = now + self.PKT_GAP
+                self.next_pkt = now + self.pkt_gap
                 if self.q_pos >= len(self.queue):
                     self.queue = []
                     self.q_pos = 0
@@ -1195,14 +1216,14 @@ class CanvasController:
                 self.q_pos = 0
                 self.need_reset = False
                 # Send first micro-burst right away for instant response!
-                end = min(len(self.queue), self.PKT_BURST)
+                end = min(len(self.queue), self.pkt_burst)
                 while self.q_pos < end:
                     port.send(self.queue[self.q_pos])
                     self.q_pos += 1
                     self.sent_since_status += 1
                 self.active = True
                 self.last_send = now
-                self.next_pkt = now + self.PKT_GAP
+                self.next_pkt = now + self.pkt_gap
                 if self.q_pos >= len(self.queue):
                     self.queue = []
                     self.q_pos = 0

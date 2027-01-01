@@ -1229,7 +1229,7 @@ static void draw_np_line_item(uint8_t ch) {
 
 static bool draw_nowplaying_step(void) {
     if (s_np_bg_y >= 0) {
-        int16_t y_end = s_np_bg_y + 7;
+        int16_t y_end = s_np_bg_y + 3;
         if (y_end >= PANEL_HEIGHT) y_end = PANEL_HEIGHT - 1;
         draw_bg_band(s_np_bg_y, y_end);
         s_np_bg_y = (y_end + 1 < PANEL_HEIGHT) ? (y_end + 1) : -1;
@@ -1339,6 +1339,7 @@ void display_fx_tick(void) {
         return;
     }
     if (media_is_updating() || s_vol_osd_active) return;
+    if (last_input_activity_elapsed() < 15u) return;
     if ((current_view_mode() == 2) != wx_monitor) return;
     if (s_np_bg_y >= 0 || s_np_pend_ch != 0) {
         draw_nowplaying_step();

@@ -9,6 +9,46 @@ USB, RF = '8009', 'FDFD'
 CONFIG = 'DebounceMs LcdSleepMin RgbSleepMin MediaRevS BtHoldDs TapTermMs KbFlags WeatherFx WeatherFxCount HomeMode'.split()
 RGB = 'RgbBri RgbEffect RgbSpd RgbHue RgbSat'.split()
 
+DEFAULT_LIMITER = {'enabled': True, 'delay_ms': 5, 'burst': 1}
+LIMITER_PRESETS = (
+    ('Игровой (CS2)', {'enabled': True, 'delay_ms': 5, 'burst': 1}),
+    ('Баланс', {'enabled': True, 'delay_ms': 3, 'burst': 1}),
+    ('Быстрый', {'enabled': True, 'delay_ms': 2, 'burst': 2}),
+    ('Без лимита', {'enabled': False, 'delay_ms': 0, 'burst': 8}),
+)
+
+
+def normalize_limiter(cfg=None):
+    data = dict(DEFAULT_LIMITER)
+    if isinstance(cfg, dict):
+        if 'enabled' in cfg:
+            data['enabled'] = bool(cfg['enabled'])
+        if 'delay_ms' in cfg:
+            try:
+                data['delay_ms'] = max(0, min(30, int(cfg['delay_ms'])))
+            except (TypeError, ValueError):
+                pass
+        if 'burst' in cfg:
+            try:
+                data['burst'] = max(1, min(8, int(cfg['burst'])))
+            except (TypeError, ValueError):
+                pass
+    return data
+
+
+def limiter_summary(cfg):
+    lim = normalize_limiter(cfg)
+    if not lim['enabled'] or lim['delay_ms'] <= 0:
+        return 'Лимитер выключен — макс. скорость USB (~1000 пак/с; в играх возможны пропуски WASD)'
+    b = lim['burst']
+    d = lim['delay_ms']
+    cycle_ms = b + d
+    pkt_s = (b * 1000.0) / cycle_ms
+    kb_s = (pkt_s * 29.0) / 1024.0
+    free_pct = round((d * 100.0) / cycle_ms)
+    cover_s = 212.0 / pkt_s
+    return f'~{pkt_s:.0f} пак/с (~{kb_s:.1f} КБ/с) · свободно ~{free_pct}% канала · обложка ~{cover_s:.2f} с'
+
 
 def devices():
     found = {}
@@ -87,14 +127,25 @@ def weather(port, wireless, temp, code, kind, label):
 
 
 class Media:
-    # One low priority report per tick, no catch-up burst after a slow write.
+    # Low-priority cover art transfer paced by the configurable USB rate limiter.
     GAP = .005
     SETTLE = .35
 
-    def __init__(self):
+    def __init__(self, limiter=None):
         self.track = self.playing = self.art = self.pending = None
         self.last = self.next_packet = self.stable_at = 0
         self.offset = 0
+        self.limiter_enabled = True
+        self.gap = self.GAP
+        self.burst = 1
+        if limiter is not None:
+            self.set_limiter(limiter)
+
+    def set_limiter(self, limiter):
+        lim = normalize_limiter(limiter)
+        self.limiter_enabled = lim['enabled']
+        self.gap = (lim['delay_ms'] / 1000.0) if lim['enabled'] else 0.0
+        self.burst = lim['burst'] if (lim['enabled'] and lim['delay_ms'] > 0) else 8
 
     def timeout(self):
         if self.pending is None:
@@ -105,7 +156,8 @@ class Media:
         if not song:
             if self.track is not None:
                 port.ask(7,18,0)
-                self.__init__()
+                lim = {'enabled': self.limiter_enabled, 'delay_ms': round(self.gap * 1000), 'burst': self.burst}
+                self.__init__(lim)
             return
         title,artist,duration,playing,position,_ = song
         # Some players publish the duration a poll later.
@@ -129,14 +181,18 @@ class Media:
         elif cover!=self.art and cover!=self.pending and now>=self.stable_at:
             self.pending,self.offset = cover,0
         if self.pending is not None and now>=self.next_packet and playing==self.playing:
-            off = self.offset
-            chunk = self.pending[off:off+29]
-            port.send(struct.pack('<BH',126,off)+chunk)
-            self.next_packet = time.monotonic()+self.GAP
-            self.offset += len(chunk)
-            if self.offset==len(self.pending):
-                self.art,self.pending = self.pending,None
-                complete = True
+            sent = 0
+            while self.pending is not None and sent < self.burst:
+                off = self.offset
+                chunk = self.pending[off:off+29]
+                port.send(struct.pack('<BH',126,off)+chunk)
+                self.offset += len(chunk)
+                sent += 1
+                if self.offset==len(self.pending):
+                    self.art,self.pending = self.pending,None
+                    complete = True
+                    break
+            self.next_packet = time.monotonic() + (self.gap if self.limiter_enabled else 0.0)
         if changed or complete or playing!=self.playing or (
                 playing and self.pending is None and now-self.last>=2):
             port.ask(7,18,1,playing,*struct.pack('<II',position,duration))
