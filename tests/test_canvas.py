@@ -272,15 +272,15 @@ class CanvasTests(unittest.TestCase):
         self.assertLess(st_rest['bytes'], 4500, f'Volume OSD restore too big: {st_rest}')
 
     def test_canvas_controller_limiter(self):
-        ctrl = canvas.CanvasController({'enabled': True, 'delay_ms': 8, 'burst': 2})
-        self.assertEqual(ctrl.pkt_burst, 2)
-        self.assertAlmostEqual(ctrl.pkt_gap, 0.008)
-        ctrl.set_limiter({'enabled': False, 'delay_ms': 0, 'burst': 1})
-        self.assertEqual(ctrl.pkt_burst, 8)
+        ctrl = canvas.CanvasController({'enabled': True, 'pps': 951})
+        self.assertEqual(ctrl.pps, 951)
+        self.assertAlmostEqual(ctrl.pkt_gap, 1.0 / 951.0)
+        ctrl.set_limiter({'enabled': False, 'pps': 500})
+        self.assertEqual(ctrl.pps, 1000)
         self.assertEqual(ctrl.pkt_gap, 0.0)
-        ctrl.set_limiter({'enabled': True, 'delay_ms': 6, 'burst': 1})
-        self.assertEqual(ctrl.pkt_burst, 1)
-        self.assertAlmostEqual(ctrl.pkt_gap, 0.006)
+        ctrl.set_limiter({'enabled': True, 'pps': 150})
+        self.assertEqual(ctrl.pps, 150)
+        self.assertAlmostEqual(ctrl.pkt_gap, 1.0 / 150.0)
 
 
 if __name__ == '__main__':

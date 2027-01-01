@@ -1019,10 +1019,9 @@ class Renderer:
 
 
 class CanvasController:
-    """Drives the 0x7D compressed dirty-rect stream with flow control and configurable USB rate limiting."""
+    """Drives the 0x7D compressed dirty-rect stream with flow control and exact pkt/s USB rate limiting."""
 
-    PKT_BURST = 1          # 1 packet (30 B) per tick -> zero micro-bursts, keeps USB headroom free for gaming
-    PKT_GAP = 0.005        # 5 ms between packets (~83% USB frames free for 1000 Hz keyboard input)
+    PKT_PPS = 200          # default 200 pkt/s (~80% USB frames free for 1000 Hz keyboard input)
     FRAME_INTERVAL = 0.05  # up to 20 FPS when animating (0 bytes/sec when idle!)
     STATUS_INTERVAL = 0.35
     KEEPALIVE_INTERVAL = 1.5
@@ -1047,27 +1046,29 @@ class CanvasController:
         self.media_revert_s = 60
         self._pending_art_url = None
         self._pending_art_until = 0.0
-        self.pkt_burst = self.PKT_BURST
-        self.pkt_gap = self.PKT_GAP
+        self.pps = self.PKT_PPS
+        self.pkt_gap = 1.0 / self.PKT_PPS
         if limiter is not None:
             self.set_limiter(limiter)
 
     def set_limiter(self, limiter):
         enabled = bool(limiter.get('enabled', True)) if isinstance(limiter, dict) else True
-        try:
-            delay_ms = max(0, min(30, int(limiter.get('delay_ms', 5)))) if isinstance(limiter, dict) else 5
-        except (TypeError, ValueError):
-            delay_ms = 5
-        try:
-            burst = max(1, min(8, int(limiter.get('burst', 1)))) if isinstance(limiter, dict) else 1
-        except (TypeError, ValueError):
-            burst = 1
-        if enabled and delay_ms > 0:
-            self.pkt_burst = burst
-            self.pkt_gap = delay_ms / 1000.0
-        else:
-            self.pkt_burst = 8
-            self.pkt_gap = 0.0
+        pps = self.PKT_PPS
+        if isinstance(limiter, dict):
+            if 'pps' in limiter:
+                try:
+                    pps = max(1, min(1000, int(limiter['pps'])))
+                except (TypeError, ValueError):
+                    pps = self.PKT_PPS
+            elif 'delay_ms' in limiter:
+                try:
+                    d = max(0, int(limiter['delay_ms']))
+                    b = max(1, int(limiter.get('burst', 1)))
+                    pps = 1000 if d == 0 else max(1, min(1000, round((b * 1000.0) / (b + d))))
+                except (TypeError, ValueError):
+                    pps = self.PKT_PPS
+        self.pps = pps if enabled else 1000
+        self.pkt_gap = (1.0 / self.pps) if (enabled and self.pps < 1000) else 0.0
 
     def disconnect(self):
         self.supported = None
@@ -1173,17 +1174,27 @@ class CanvasController:
             self.q_pos = 0
             return True
 
-        # Send next micro-burst of queued packets if pacing allows
+        # Send next paced packet(s) from queue according to exact packets/sec deadline
         if self.q_pos < len(self.queue):
             if now >= self.next_pkt:
-                end = min(len(self.queue), self.q_pos + self.pkt_burst)
-                while self.q_pos < end:
+                max_batch = 8 if self.pkt_gap <= 0.0 else 4
+                sent = 0
+                while self.q_pos < len(self.queue) and sent < max_batch and (self.pkt_gap <= 0.0 or now >= self.next_pkt):
                     port.send(self.queue[self.q_pos])
                     self.q_pos += 1
                     self.sent_since_status += 1
+                    sent += 1
+                    if self.pkt_gap > 0.0:
+                        t_now = time.monotonic()
+                        if t_now - self.next_pkt > self.pkt_gap * 2:
+                            self.next_pkt = t_now + self.pkt_gap
+                        else:
+                            self.next_pkt += self.pkt_gap
+                        now = t_now
                 self.active = True
                 self.last_send = now
-                self.next_pkt = now + self.pkt_gap
+                if self.pkt_gap <= 0.0:
+                    self.next_pkt = now
                 if self.q_pos >= len(self.queue):
                     self.queue = []
                     self.q_pos = 0
@@ -1215,12 +1226,10 @@ class CanvasController:
                 self.queue = pack_hid_stream(stream, reset=self.need_reset, eof=True)
                 self.q_pos = 0
                 self.need_reset = False
-                # Send first micro-burst right away for instant response!
-                end = min(len(self.queue), self.pkt_burst)
-                while self.q_pos < end:
-                    port.send(self.queue[self.q_pos])
-                    self.q_pos += 1
-                    self.sent_since_status += 1
+                # Send first packet immediately for instant response, then pace by exact pkt/s
+                port.send(self.queue[self.q_pos])
+                self.q_pos += 1
+                self.sent_since_status += 1
                 self.active = True
                 self.last_send = now
                 self.next_pkt = now + self.pkt_gap

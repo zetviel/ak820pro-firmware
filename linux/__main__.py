@@ -153,16 +153,18 @@ class Panel(Gtk.ApplicationWindow):
                 for p_name, p_cfg in kb.LIMITER_PRESETS:
                     presets_box.add(button(p_name, lambda cfg=p_cfg: self.apply_limiter_preset(cfg)))
                 grid.attach(presets_box,0,9,4,1)
-                self.lim_delay = Gtk.SpinButton.new_with_range(0,30,1)
-                self.lim_delay.set_value(lim['delay_ms'])
-                self.lim_delay.connect('value-changed',self.limiter_changed)
-                self.lim_burst = Gtk.SpinButton.new_with_range(1,8,1)
-                self.lim_burst.set_value(lim['burst'])
-                self.lim_burst.connect('value-changed',self.limiter_changed)
-                grid.attach(Gtk.Label(label='Пауза между отправками, мс',xalign=0),0,10,1,1)
-                grid.attach(self.lim_delay,1,10,1,1)
-                grid.attach(Gtk.Label(label='Пакетов за пачку',xalign=0),2,10,1,1)
-                grid.attach(self.lim_burst,3,10,1,1)
+                self.lim_pps = Gtk.SpinButton.new_with_range(1,1000,1)
+                self.lim_pps.set_value(lim['pps'])
+                self.lim_pps.connect('value-changed',self.limiter_changed)
+                self.lim_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,1,1000,1)
+                self.lim_scale.set_digits(0)
+                self.lim_scale.set_draw_value(False)
+                self.lim_scale.set_hexpand(True)
+                self.lim_scale.set_value(lim['pps'])
+                self.lim_scale.connect('value-changed',self.limiter_scale_changed)
+                grid.attach(Gtk.Label(label='Лимит экранчика, пакетов/с',xalign=0),0,10,1,1)
+                grid.attach(self.lim_scale,1,10,2,1)
+                grid.attach(self.lim_pps,3,10,1,1)
                 self.lim_hint = style(Gtk.Label(label=kb.limiter_summary(lim),xalign=0,wrap=True),'hint')
                 grid.attach(self.lim_hint,0,11,4,1)
             else:
@@ -276,8 +278,18 @@ class Panel(Gtk.ApplicationWindow):
         self._lim_sync = True
         try:
             self.lim_enable.set_active(lim['enabled'])
-            self.lim_delay.set_value(lim['delay_ms'])
-            self.lim_burst.set_value(lim['burst'])
+            self.lim_pps.set_value(lim['pps'])
+            self.lim_scale.set_value(lim['pps'])
+        finally:
+            self._lim_sync = False
+        self.limiter_changed(None)
+
+    def limiter_scale_changed(self, _widget):
+        if getattr(self, '_lim_sync', False):
+            return
+        self._lim_sync = True
+        try:
+            self.lim_pps.set_value(round(self.lim_scale.get_value()))
         finally:
             self._lim_sync = False
         self.limiter_changed(None)
@@ -285,10 +297,15 @@ class Panel(Gtk.ApplicationWindow):
     def limiter_changed(self, _widget):
         if getattr(self, '_lim_sync', False):
             return
+        pps = self.lim_pps.get_value_as_int()
+        self._lim_sync = True
+        try:
+            self.lim_scale.set_value(pps)
+        finally:
+            self._lim_sync = False
         cfg = kb.normalize_limiter({
             'enabled': self.lim_enable.get_active(),
-            'delay_ms': self.lim_delay.get_value_as_int(),
-            'burst': self.lim_burst.get_value_as_int(),
+            'pps': pps,
         })
         if hasattr(self, 'service') and hasattr(self.service, 'set_limiter'):
             cfg = self.service.set_limiter(cfg)

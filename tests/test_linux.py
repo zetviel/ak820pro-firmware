@@ -207,7 +207,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(service.forecast('Иркутск'),(-3,71,3,'Снег'))
 
     def test_usb_limiter_media_and_persistence(self):
-        m, port = kb.Media({'enabled': True, 'delay_ms': 10, 'burst': 2}), Recorder()
+        m, port = kb.Media({'enabled': True, 'pps': 100}), Recorder()
         song = ('Track', 'Artist', 100000, True, 0, 'cover')
         data = bytes(6144)
         with patch('time.monotonic') as tick:
@@ -215,25 +215,25 @@ class Tests(unittest.TestCase):
             m.update(port, song, data)
             tick.return_value = 1.4
             m.update(port, song, data)
-            self.assertEqual(sum(p[0] == 126 for p in port.log), 2)
-            # Within 10ms gap -> must NOT send more packets
+            self.assertEqual(sum(p[0] == 126 for p in port.log), 1)
+            # Within 10ms gap (100 pps) -> must NOT send more packets
             tick.return_value = 1.405
             m.update(port, song, data)
-            self.assertEqual(sum(p[0] == 126 for p in port.log), 2)
-            # After 10ms gap -> sends next burst of 2
+            self.assertEqual(sum(p[0] == 126 for p in port.log), 1)
+            # After 10ms gap -> sends next packet
             tick.return_value = 1.411
             m.update(port, song, data)
-            self.assertEqual(sum(p[0] == 126 for p in port.log), 4)
+            self.assertEqual(sum(p[0] == 126 for p in port.log), 2)
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(service, 'HOME', Path(folder)), \
                  patch.object(service, 'LIMITER_FILE', Path(folder) / 'usb_limiter.json'):
-                saved = service.save_limiter({'enabled': True, 'delay_ms': 12, 'burst': 3})
-                self.assertEqual(saved, {'enabled': True, 'delay_ms': 12, 'burst': 3})
+                saved = service.save_limiter({'enabled': True, 'pps': 951})
+                self.assertEqual(saved, {'enabled': True, 'pps': 951})
                 self.assertEqual(service.load_limiter(), saved)
-                clamped = service.save_limiter({'enabled': False, 'delay_ms': 999, 'burst': 0})
-                self.assertEqual(clamped, {'enabled': False, 'delay_ms': 30, 'burst': 1})
+                self.assertIn('951 пак/с', kb.limiter_summary(saved))
+                clamped = service.save_limiter({'enabled': False, 'pps': 9999})
+                self.assertEqual(clamped, {'enabled': False, 'pps': 1000})
                 self.assertIn('выключен', kb.limiter_summary(clamped))
-                self.assertIn('свободно', kb.limiter_summary(saved))
 
 
 if __name__=='__main__':
