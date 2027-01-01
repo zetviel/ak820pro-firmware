@@ -1,8 +1,9 @@
 """GTK3 client-side window decorations and dark palette."""
+import os
 from gi.repository import Gtk, Gdk
 
 CSS = b"""
-window.ak { background-color:#09090b; color:#f6f6f8; }
+window.ak { background-color:#09090b; color:#f6f6f8; font-family:"Segoe UI","Inter",sans-serif; font-size:13px; }
 window.ak decoration { border-radius:14px; box-shadow:0 14px 42px rgba(0,0,0,.52),0 0 0 1px #38383c; }
 window.ak.maximized decoration { border-radius:0; }
 .ak headerbar {
@@ -81,7 +82,12 @@ def style(widget,cls):
 def decorate(window):
     global _provider
     if _provider is None:
-        Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme',True)
+        settings = Gtk.Settings.get_default()
+        settings.set_property('gtk-application-prefer-dark-theme',True)
+        try:
+            settings.set_property('gtk-font-name', 'Segoe UI 10' if os.name == 'nt' else 'Inter 10')
+        except TypeError:
+            pass
         _provider = Gtk.CssProvider()
         _provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),_provider,
